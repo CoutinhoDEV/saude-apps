@@ -153,6 +153,23 @@
   }
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
   @media (prefers-reduced-motion:reduce){*{transition:none !important;}}
+
+  /* Relatório PDF (impressão) */
+  #printArea{display:none;}
+  @media print{
+    .wrap, .overlay, .toast{display:none !important;}
+    #printArea{display:block !important;color:#000;font-family:-apple-system,system-ui,sans-serif;padding:8px;}
+    body{background:#fff;padding:0;}
+    #printArea h1{font-size:22px;margin:0 0 2px;}
+    #printArea .psub{font-size:13px;color:#444;margin:0 0 14px;}
+    #printArea .pbox{border:1px solid #ccc;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:8px;}
+    #printArea .ptot{font-size:15px;margin-bottom:16px;}
+    #printArea h2{font-size:14px;margin:16px 0 4px;border-bottom:2px solid #000;padding-bottom:2px;}
+    #printArea table{width:100%;border-collapse:collapse;font-size:12.5px;}
+    #printArea td{padding:4px 0;border-bottom:1px dotted #ccc;}
+    #printArea td.k{text-align:right;white-space:nowrap;color:#333;}
+    #printArea .pfoot{margin-top:24px;font-size:10px;color:#999;border-top:1px solid #eee;padding-top:6px;}
+  }
 </style>
 
 <div class="wrap" id="app" style="display:none;">
@@ -197,6 +214,9 @@
     <div class="supl-log" id="suplLog"></div>
   </div>
 
+  <div class="foot-actions">
+    <button id="btnPDF">📄 Relatório PDF do dia</button>
+  </div>
   <div class="foot-actions">
     <button id="btnBackup">Baixar backup</button>
     <button id="btnImport">Importar backup</button>
@@ -317,6 +337,7 @@
   </div>
 </div>
 
+<div id="printArea"></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -766,6 +787,30 @@
     }
     window.claude.downloads.save({filename:"meu-diario-"+todayKey()+".json", data:JSON.stringify(db,null,2)})
       .then(function(){toast("Backup salvo");}).catch(function(err){ if(err&&err.code==="declined")return; toast("Não deu pra salvar");});
+  });
+  document.getElementById("btnPDF").addEventListener("click", function(){
+    var day = getDay(), p = db.perfil;
+    var tK = day.itens.reduce(function(s,it){return s+it.kcal;},0);
+    var tP = day.itens.reduce(function(s,it){return s+it.prot;},0);
+    var tC = day.itens.reduce(function(s,it){return s+(it.carb||0);},0);
+    var h = '<h1>Diário Alimentar</h1>';
+    h += '<p class="psub">'+p.nome+' · '+fmtDate()+'</p>';
+    h += '<div class="pbox">Meta do dia: <b>'+p.metaKcal+' kcal</b> · <b>'+p.metaProt+'g</b> de proteína</div>';
+    h += '<div class="ptot">Consumido: <b>'+tK+' kcal</b> &nbsp;·&nbsp; <b>'+tP+'g</b> proteína &nbsp;·&nbsp; <b>'+tC+'g</b> carboidrato</div>';
+    REFEICOES.concat(["Suplemento"]).forEach(function(ref){
+      var itens = day.itens.filter(function(it){return it.ref===ref;});
+      if(itens.length===0) return;
+      h += '<h2>'+ref+'</h2><table>';
+      itens.forEach(function(it){
+        var val = (it.kcal||it.prot) ? (it.kcal+' kcal · '+it.prot+'g P · '+(it.carb||0)+'g C') : (it.qtd||'');
+        h += '<tr><td>'+it.nome+' '+(it.qtd&&(it.kcal||it.prot)?'<span style="color:#888">('+it.qtd+')</span>':'')+'</td><td class="k">'+val+'</td></tr>';
+      });
+      h += '</table>';
+    });
+    if(day.itens.length===0) h += '<p class="psub">Nenhum item registrado neste dia.</p>';
+    h += '<p class="pfoot">Gerado pelo Meu Diário Alimentar em '+new Date().toLocaleString('pt-BR')+'</p>';
+    document.getElementById("printArea").innerHTML = h;
+    window.print();
   });
   document.getElementById("btnImport").addEventListener("click", function(){ document.getElementById("importFile").click(); });
   document.getElementById("importFile").addEventListener("change", function(e){

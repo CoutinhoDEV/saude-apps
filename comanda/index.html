@@ -229,6 +229,23 @@
   @media (prefers-reduced-motion:reduce){
     *{transition:none !important;}
   }
+
+  /* Relatório PDF (impressão) */
+  #printArea{display:none;}
+  @media print{
+    .wrap, .overlay, .toast{display:none !important;}
+    #printArea{display:block !important;color:#000;font-family:-apple-system,system-ui,sans-serif;padding:8px;}
+    body{background:#fff;padding:0;}
+    #printArea h1{font-size:22px;margin:0 0 2px;}
+    #printArea .psub{font-size:13px;color:#444;margin:0 0 14px;}
+    #printArea .pbox{border:1px solid #ccc;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:8px;}
+    #printArea .ptot{font-size:15px;margin-bottom:16px;}
+    #printArea h2{font-size:14px;margin:16px 0 4px;border-bottom:2px solid #000;padding-bottom:2px;}
+    #printArea table{width:100%;border-collapse:collapse;font-size:12.5px;}
+    #printArea td{padding:4px 0;border-bottom:1px dotted #ccc;}
+    #printArea td.k{text-align:right;white-space:nowrap;color:#333;}
+    #printArea .pfoot{margin-top:24px;font-size:10px;color:#999;border-top:1px solid #eee;padding-top:6px;}
+  }
 </style>
 
 <div class="wrap">
@@ -295,6 +312,9 @@
   </details>
 
   <div class="foot-actions">
+    <button id="btnPDF">📄 Relatório PDF do dia</button>
+  </div>
+  <div class="foot-actions">
     <button id="btnExport">Baixar backup</button>
     <button id="btnImportTrigger">Importar backup</button>
     <input type="file" id="importFile" accept="application/json">
@@ -302,6 +322,8 @@
   <p class="note">Sincronizado com o Notion (banco "Comanda — Diário Alimentar") — abre em qualquer aparelho. "Baixar backup" continua disponível como cópia extra local.</p>
 
 </div>
+
+<div id="printArea"></div>
 
 <div class="overlay" id="foodOverlay">
   <div class="sheet">
@@ -823,9 +845,38 @@
     });
   }
 
+  document.getElementById("btnPDF").addEventListener("click", function(){
+    var tg = day.treino ? TARGETS.treino : TARGETS.folga;
+    var tK = day.itens.reduce(function(s,it){return s+it.kcal;},0);
+    var tP = day.itens.reduce(function(s,it){return s+it.prot;},0);
+    var tC = day.itens.reduce(function(s,it){return s+(it.carb||0);},0);
+    var ordem = ["Pré-treino","Refeição 1","Refeição 2","Refeição 3","Refeição 4","Ceia","Suplemento","Extra"];
+    var h = '<h1>Comanda — Diário Alimentar</h1>';
+    h += '<p class="psub">Felipe · '+fmtDate()+' · '+(day.treino?"dia de treino":"dia de folga")+'</p>';
+    h += '<div class="pbox">Meta do dia: <b>'+tg.kcalMin+'–'+tg.kcalMax+' kcal</b> · <b>'+tg.protMin+'–'+tg.protMax+'g</b> de proteína</div>';
+    h += '<div class="ptot">Consumido: <b>'+tK+' kcal</b> &nbsp;·&nbsp; <b>'+tP+'g</b> proteína &nbsp;·&nbsp; <b>'+tC+'g</b> carboidrato</div>';
+    ordem.forEach(function(sec){
+      var itens = day.itens.filter(function(it){return it.secao===sec;});
+      if(itens.length===0) return;
+      h += '<h2>'+sec+'</h2><table>';
+      itens.forEach(function(it){
+        var val = it.dose ? it.dose : (it.kcal+' kcal · '+it.prot+'g P · '+(it.carb||0)+'g C');
+        h += '<tr><td>'+(it.hora?'<span style="color:#999">'+it.hora+'</span> ':'')+it.nome+'</td><td class="k">'+val+'</td></tr>';
+      });
+      h += '</table>';
+    });
+    if(day.itens.length===0) h += '<p class="psub">Nenhum item registrado neste dia.</p>';
+    h += '<p class="pfoot">Gerado pela Comanda em '+new Date().toLocaleString('pt-BR')+'</p>';
+    document.getElementById("printArea").innerHTML = h;
+    window.print();
+  });
+
   document.getElementById("btnExport").addEventListener("click", function(){
     if(!window.claude || !window.claude.downloads){
-      toast("Download indisponível aqui.");
+      var blob=new Blob([JSON.stringify(all,null,2)],{type:"application/json"});
+      var a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+      a.download="comanda-backup-"+key+".json"; a.click();
+      toast("Backup baixado.");
       return;
     }
     var data = JSON.stringify(all, null, 2);
